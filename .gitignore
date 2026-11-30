@@ -8,3 +8,7 @@ nodered/.config.*.json
 nodered/flows_cred.json
 nodered/*.backup
 nodered/.*.backup
+
+.env
+*.bak
+*.tgz

@@ -92,6 +92,21 @@
         "sessionExpiry": ""
     },
     {
+        "id": "5f02be00fb241989",
+        "type": "influxdb",
+        "hostname": "http://influxdb",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "influx_campus",
+        "usetls": false,
+        "tls": "",
+        "influxdbVersion": "2.0",
+        "url": "http://influxdb:8086",
+        "timeout": "10",
+        "rejectUnauthorized": true
+    },
+    {
         "id": "4a25ead7daf6a146",
         "type": "mqtt in",
         "z": "5a9b7e7e8f9a3ef5",
@@ -109,7 +124,8 @@
         "y": 140,
         "wires": [
             [
-                "8bbd2717df33693a"
+                "8bbd2717df33693a",
+                "6645cc1f9e5cd8dd"
             ]
         ]
     },
@@ -126,8 +142,66 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 420,
-        "y": 120,
+        "x": 620,
+        "y": 540,
         "wires": []
+    },
+    {
+        "id": "3d7f4ccc255f0dd4",
+        "type": "influxdb out",
+        "z": "5a9b7e7e8f9a3ef5",
+        "influxdb": "5f02be00fb241989",
+        "name": "influx_campus",
+        "measurement": "",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "smart-campus",
+        "bucket": "mesures",
+        "x": 1140,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "1b46040cccebb724",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer InfluxDB",
+        "func": "const m = msg.payload;\nmsg.measurement = \"puissance\";\nmsg.payload = [\n    { puissance_w: m.puissance_w, time: new Date(m.horodatage) },\n    { compteur: m.compteur, batiment: m.batiment }\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 180,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4"
+            ]
+        ]
+    },
+    {
+        "id": "6645cc1f9e5cd8dd",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Valider",
+        "func": "// Valider une mesure de compteur.\n// Sortie 1 : mesure valide. Sortie 2 : mesure rejetée, avec la liste des raisons.\nconst m = msg.payload;\nconst erreurs = [];\n\nif (typeof m !== \"object\" || m === null) {\n    erreurs.push(\"message non JSON\");\n} else {\n    // Champs obligatoires\n    for (const champ of [\"horodatage\", \"compteur\", \"batiment\", \"puissance_w\"]) {\n        if (m[champ] === undefined || m[champ] === null || m[champ] === \"\") {\n            erreurs.push(`champ manquant : ${champ}`);\n        }\n    }\n\n    // Puissance : un nombre, positif ou nul\n    if (typeof m.puissance_w !== \"number\" || Number.isNaN(m.puissance_w)) {\n        erreurs.push(\"puissance non numérique\");\n    } else if (m.puissance_w < 0) {\n        erreurs.push(\"puissance négative (valeur impossible)\");\n    }\n\n    // Horodatage : une date lisible\n    if (isNaN(Date.parse(m.horodatage))) {\n        erreurs.push(\"horodatage illisible\");\n    }\n}\n\nif (erreurs.length > 0) {\n    msg.erreurs = erreurs;\n    node.status({ fill: \"red\", shape: \"dot\", text: `rejet : ${erreurs[0]}` });\n    return [null, msg];\n}\n\nnode.status({ fill: \"green\", shape: \"dot\", text: `ok : ${m.compteur}` });\nreturn [msg, null];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 510,
+        "y": 240,
+        "wires": [
+            [
+                "1b46040cccebb724"
+            ]
+        ]
     }
 ]
