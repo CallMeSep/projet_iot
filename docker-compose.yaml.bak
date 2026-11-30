@@ -1,0 +1,146 @@
+# Plateforme Smart Campus - étape actuelle : broker + un conteneur par compteur.
+# Les données sont générées dans l'image : rien à préparer sur la machine,
+# sauf mosquitto/mosquitto.conf.
+#
+#   docker compose up --build                                  # démarrage simple
+#   DEPART=$(( $(date +%s) + 10 )) docker compose up --build   # compteurs synchronisés
+#   PAUSE=0.1 docker compose up                                # rejeu rapide
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "1883:1883"       # utile pour tester depuis la machine hôte ; à retirer ensuite
+    networks:
+      - batiment-a
+      - batiment-b
+      - acquisition
+
+  compteur-01:
+    build: ./Generateur_donnees
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      COMPTEUR: compteur-01
+      MQTT_HOST: mosquitto
+      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+    networks:
+      - batiment-a
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+
+  compteur-02:
+    build: ./Generateur_donnees
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      COMPTEUR: compteur-02
+      MQTT_HOST: mosquitto
+      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+    networks:
+      - batiment-a
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+  compteur-03:
+    build: ./Generateur_donnees
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      COMPTEUR: compteur-03
+      MQTT_HOST: mosquitto
+      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+    networks:
+      - batiment-b
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+  compteur-04:
+    build: ./Generateur_donnees
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      COMPTEUR: compteur-04
+      MQTT_HOST: mosquitto
+      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+    networks:
+      - batiment-b
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+
+  nodered:
+    image: nodered/node-red:4.0.5
+    ports:
+      - "1880:1880"            # interface web, pendant le développement
+    volumes:
+      - ./nodered:/data        # flux et réglages versionnés dans le dépôt
+    depends_on:
+      - mosquitto
+    networks:
+      - acquisition
+      - donnees
+  influxdb:
+    image: influxdb:2.7.10
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_USER:?definir INFLUXDB_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_PASSWORD:?definir INFLUXDB_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-smart-campus}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-mesures}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    ports:
+      - "8086:8086"
+    networks:
+      - donnees  
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?definir GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
+    volumes:
+      - grafana_data:/var/lib/grafana                          # base interne : volume nommé
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro    # configuration versionnée
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - influxdb
+    networks:
+      - donnees
+networks:
+  batiment-a:
+  batiment-b:
+  acquisition:
+  donnees:
+
+volumes:
+  influxdb_data:
+  grafana_data:
