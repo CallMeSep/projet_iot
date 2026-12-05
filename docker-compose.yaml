@@ -47,7 +47,7 @@ services:
     environment:
       COMPTEUR: compteur-01
       MQTT_HOST: mosquitto
-      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
       MQTT_USER: ${MQTT_USER_COMPTEURS}
       MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
@@ -68,7 +68,7 @@ services:
     environment:
       COMPTEUR: compteur-02
       MQTT_HOST: mosquitto
-      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
       MQTT_USER: ${MQTT_USER_COMPTEURS}
       MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
@@ -87,7 +87,7 @@ services:
     environment:
       COMPTEUR: compteur-03
       MQTT_HOST: mosquitto
-      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
       MQTT_USER: ${MQTT_USER_COMPTEURS}
       MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
@@ -107,7 +107,7 @@ services:
     environment:
       COMPTEUR: compteur-04
       MQTT_HOST: mosquitto
-      PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
+      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
       MQTT_USER: ${MQTT_USER_COMPTEURS}
       MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
