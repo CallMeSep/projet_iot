@@ -9,6 +9,11 @@
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0.20
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-i", "healthcheck", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     ports:
@@ -21,7 +26,8 @@ services:
   compteur-01:
     build: ./Generateur_donnees
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       COMPTEUR: compteur-01
       MQTT_HOST: mosquitto
@@ -35,10 +41,12 @@ services:
           cpus: "0.25"
           memory: 64M
 
+
   compteur-02:
     build: ./Generateur_donnees
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       COMPTEUR: compteur-02
       MQTT_HOST: mosquitto
@@ -54,7 +62,8 @@ services:
   compteur-03:
     build: ./Generateur_donnees
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       COMPTEUR: compteur-03
       MQTT_HOST: mosquitto
@@ -71,7 +80,8 @@ services:
   compteur-04:
     build: ./Generateur_donnees
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       COMPTEUR: compteur-04
       MQTT_HOST: mosquitto
@@ -96,8 +106,46 @@ services:
       - mosquitto
     networks:
       - acquisition
+      - donnees
+  influxdb:
+    image: influxdb:2.7.10
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_USER:?definir INFLUXDB_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_PASSWORD:?definir INFLUXDB_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-smart-campus}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-mesures}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    ports:
+      - "8086:8086"
+    networks:
+      - donnees  
 
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?definir GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
+    volumes:
+      - grafana_data:/var/lib/grafana                          # base interne : volume nommé
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro    # configuration versionnée
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - influxdb
+    networks:
+      - donnees
 networks:
   batiment-a:
   batiment-b:
   acquisition:
+  donnees:
+
+volumes:
+  influxdb_data:
+  grafana_data:
