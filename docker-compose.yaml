@@ -9,8 +9,24 @@
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0.20
+    environment:
+      MQTT_USER_COMPTEURS: ${MQTT_USER_COMPTEURS:?manquant dans .env}
+      MQTT_PASSWORD_COMPTEURS: ${MQTT_PASSWORD_COMPTEURS:?manquant dans .env}
+      MQTT_USER_NODERED: ${MQTT_USER_NODERED:?manquant dans .env}
+      MQTT_PASSWORD_NODERED: ${MQTT_PASSWORD_NODERED:?manquant dans .env}
+      MQTT_PASSWORD_HEALTH: ${MQTT_PASSWORD_HEALTH:?manquant dans .env}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mosquitto_passwd -c -b /tmp/passwd "$$MQTT_USER_COMPTEURS" "$$MQTT_PASSWORD_COMPTEURS"
+        mosquitto_passwd -b /tmp/passwd "$$MQTT_USER_NODERED" "$$MQTT_PASSWORD_NODERED"
+        mosquitto_passwd -b /tmp/passwd healthcheck "$$MQTT_PASSWORD_HEALTH"
+        chown mosquitto:mosquitto /tmp/passwd
+        chmod 0700 /tmp/passwd
+        exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
     healthcheck:
-      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-i", "healthcheck", "-W", "3"]
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -t '$$SYS/#' -C 1 -i healthcheck -u healthcheck -P \"$$MQTT_PASSWORD_HEALTH\" -W 3"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -33,6 +49,8 @@ services:
       MQTT_HOST: mosquitto
       PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
     networks:
       - batiment-a
     deploy:
@@ -52,6 +70,8 @@ services:
       MQTT_HOST: mosquitto
       PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
     networks:
       - batiment-a
     deploy:
@@ -69,6 +89,8 @@ services:
       MQTT_HOST: mosquitto
       PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
     networks:
       - batiment-b
     deploy:
@@ -87,6 +109,8 @@ services:
       MQTT_HOST: mosquitto
       PAUSE: 5       # secondes réelles entre deux pas de 5 minutes
       DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
     networks:
       - batiment-b
     deploy:
@@ -98,6 +122,10 @@ services:
 
   nodered:
     image: nodered/node-red:4.0.5
+    environment:
+      MQTT_USER_NODERED: ${MQTT_USER_NODERED}
+      MQTT_PASSWORD_NODERED: ${MQTT_PASSWORD_NODERED}
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
     ports:
       - "1880:1880"            # interface web, pendant le développement
     volumes:
