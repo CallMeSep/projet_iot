@@ -13,7 +13,7 @@ ENV DOSSIER_DONNEE=/app/data
 
 # Données générées pendant la construction, avant de changer d'utilisateur.
 ARG GRAINE=42
-ARG JOURS=2
+ARG JOURS=29
 RUN python compteur.py --graine "$GRAINE" --jours "$JOURS"
 
 USER appuser

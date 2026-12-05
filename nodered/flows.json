@@ -92,6 +92,21 @@
         "sessionExpiry": ""
     },
     {
+        "id": "5f02be00fb241989",
+        "type": "influxdb",
+        "hostname": "http://influxdb",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "influx_campus",
+        "usetls": false,
+        "tls": "",
+        "influxdbVersion": "2.0",
+        "url": "http://influxdb:8086",
+        "timeout": "10",
+        "rejectUnauthorized": true
+    },
+    {
         "id": "4a25ead7daf6a146",
         "type": "mqtt in",
         "z": "5a9b7e7e8f9a3ef5",
@@ -109,7 +124,8 @@
         "y": 140,
         "wires": [
             [
-                "8bbd2717df33693a"
+                "8bbd2717df33693a",
+                "6645cc1f9e5cd8dd"
             ]
         ]
     },
@@ -126,8 +142,125 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 420,
-        "y": 120,
+        "x": 220,
+        "y": 540,
+        "wires": []
+    },
+    {
+        "id": "3d7f4ccc255f0dd4",
+        "type": "influxdb out",
+        "z": "5a9b7e7e8f9a3ef5",
+        "influxdb": "5f02be00fb241989",
+        "name": "influx_campus",
+        "measurement": "",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "smart-campus",
+        "bucket": "mesures",
+        "x": 1140,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "1b46040cccebb724",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer InfluxDB",
+        "func": "const m = msg.payload;\nmsg.measurement = \"puissance\";\nmsg.payload = [\n    { puissance_w: m.puissance_w, time: new Date(m.horodatage) },\n    { compteur: m.compteur, batiment: m.batiment }\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 180,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4"
+            ]
+        ]
+    },
+    {
+        "id": "6645cc1f9e5cd8dd",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Valider",
+        "func": "// Valider une mesure de compteur.\n// Sortie 1 : mesure valide. Sortie 2 : mesure rejetée, avec la liste des raisons.\nconst m = msg.payload;\nconst erreurs = [];\n\nif (typeof m !== \"object\" || m === null) {\n    erreurs.push(\"message non JSON\");\n} else {\n    // Champs obligatoires\n    for (const champ of [\"horodatage\", \"compteur\", \"batiment\", \"puissance_w\"]) {\n        if (m[champ] === undefined || m[champ] === null || m[champ] === \"\") {\n            erreurs.push(`champ manquant : ${champ}`);\n        }\n    }\n\n    // Puissance : un nombre, positif ou nul\n    if (typeof m.puissance_w !== \"number\" || Number.isNaN(m.puissance_w)) {\n        erreurs.push(\"puissance non numérique\");\n    } else if (m.puissance_w < 0) {\n        erreurs.push(\"puissance négative (valeur impossible)\");\n    }\n\n    // Horodatage : une date lisible\n    if (isNaN(Date.parse(m.horodatage))) {\n        erreurs.push(\"horodatage illisible\");\n    }\n}\n\nif (erreurs.length > 0) {\n    msg.erreurs = erreurs;\n    node.status({ fill: \"red\", shape: \"dot\", text: `rejet : ${erreurs[0]}` });\n    return [null, msg];\n}\n\nnode.status({ fill: \"green\", shape: \"dot\", text: `ok : ${m.compteur}` });\nreturn [msg, null];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 510,
+        "y": 240,
+        "wires": [
+            [
+                "1b46040cccebb724",
+                "9ad488111b234bdb"
+            ]
+        ]
+    },
+    {
+        "id": "9ad488111b234bdb",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Detection",
+        "func": "// Détection des anomalies, avec le temps des données comme horloge.\n// Une alerte au début de chaque situation, une autre à sa fin.\nconst SEUILS = {                  // à remplacer par vos seuils justifiés\n    \"compteur-01\": 3500, \"compteur-02\": 5000,\n    \"compteur-03\": 2500, \"compteur-04\": 9000,\n};\nconst SILENCE_MAX_MIN = 15;       // 3 mesures manquées\n\nconst m = msg.payload;\nconst t = Date.parse(m.horodatage);\nconst etat = flow.get(\"etat\") || {};\nconst e = etat[m.compteur] = etat[m.compteur] || { derniere: t, depassement: false, muet: false };\nconst alertes = [];\n\n// 1. Dépassement : alerte au passage du seuil, pas à chaque mesure\nconst seuil = SEUILS[m.compteur];\nif (seuil !== undefined) {\n    if (m.puissance_w > seuil && !e.depassement) {\n        e.depassement = true;\n        alertes.push({ type: \"depassement\", compteur: m.compteur, etat: \"debut\", valeur: m.puissance_w, time: t });\n    } else if (m.puissance_w <= seuil && e.depassement) {\n        e.depassement = false;\n        alertes.push({ type: \"depassement\", compteur: m.compteur, etat: \"fin\", valeur: m.puissance_w, time: t });\n    }\n}\n\n// Un compteur muet qui renvoie une mesure : fin du silence\nif (e.muet) {\n    e.muet = false;\n    alertes.push({ type: \"absence\", compteur: m.compteur, etat: \"fin\", valeur: 0, time: t });\n}\ne.derniere = Math.max(e.derniere, t);\n\n// 2. Absence : comparer chaque compteur à la mesure la plus récente, tous compteurs confondus\nconst horloge = Math.max(...Object.values(etat).map(x => x.derniere));\nfor (const [c, x] of Object.entries(etat)) {\n    if (!x.muet && horloge - x.derniere > SILENCE_MAX_MIN * 60000) {\n        x.muet = true;\n        alertes.push({ type: \"absence\", compteur: c, etat: \"debut\", valeur: 0, time: horloge });\n    }\n}\n\nflow.set(\"etat\", etat);\nnode.status({ fill: alertes.length ? \"red\" : \"green\", shape: \"dot\", text: `${alertes.length} alerte(s)` });\nreturn alertes.length ? [alertes.map(a => ({ payload: a }))] : null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 600,
+        "y": 400,
+        "wires": [
+            [
+                "4ed3202db9c49471"
+            ]
+        ]
+    },
+    {
+        "id": "4ed3202db9c49471",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer alerte",
+        "func": "const a = msg.payload;\nmsg.measurement = \"alertes\";\nmsg.payload = [\n    { etat: a.etat, valeur: a.valeur, time: new Date(a.time) },\n    { type: a.type, compteur: a.compteur },\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 940,
+        "y": 380,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4",
+                "2ce5af1e77eb6bfc"
+            ]
+        ]
+    },
+    {
+        "id": "2ce5af1e77eb6bfc",
+        "type": "debug",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "debug alertes",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1160,
+        "y": 460,
         "wires": []
     }
 ]
