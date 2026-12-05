@@ -18,6 +18,12 @@ jobs:
           run: |
             docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4 \
                 detect --source /repo --redact --verbose
+        
+        - name: Créer un .env de test à partir de .env.example
+          run: |
+            cp .env.example .env
+            sed -i 's/=$/=valeur-de-test-ci/' .env
+
 
         - name: Valider le fichier Compose
           run: docker compose config --quiet
@@ -37,7 +43,7 @@ jobs:
             docker compose run --rm --no-deps -e PAUSE=0 compteur-01 \
                 python rejeu_provisoire.py --simulation > /dev/null
 
-    publier:
+    publier_image_compteur:
         needs: verifier                   # ne démarre que si "verifier" a réussi
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         runs-on: ubuntu-24.04
