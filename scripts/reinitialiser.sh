@@ -20,6 +20,7 @@ docker compose exec -T influxdb influx delete \
 echo "Réinitialisation de l'état de détection (Node-RED)"
 docker compose restart nodered
 
-echo "Relance du rejeu (PAUSE=$PAUSE s)"
-PAUSE="$PAUSE" docker compose up -d $COMPTEURS
+
+echo "Relance du rejeu (PAUSE=$PAUSE s, départ commun dans 10 s)"
+DEPART=$(( $(date +%s) + 10 )) PAUSE="$PAUSE" docker compose up -d $COMPTEURS
 echo "Terminé. Suivi : docker compose logs -f compteur-01"
