@@ -1,0 +1,307 @@
+[
+    {
+        "id": "5a9b7e7e8f9a3ef5",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "8f09239524e05714",
+        "type": "group",
+        "z": "5a9b7e7e8f9a3ef5",
+        "style": {
+            "stroke": "#999999",
+            "stroke-opacity": "1",
+            "fill": "none",
+            "fill-opacity": "1",
+            "label": true,
+            "label-position": "nw",
+            "color": "#a4a4a4"
+        },
+        "nodes": [
+            "4a25ead7daf6a146"
+        ],
+        "x": 54,
+        "y": 99,
+        "w": 172,
+        "h": 82
+    },
+    {
+        "id": "8638d3ad73fdb470",
+        "type": "mqtt-broker",
+        "d": true,
+        "name": "MQTT noeud",
+        "broker": "mosquitto",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "b3f9e49328e1651e",
+        "type": "mqtt-broker",
+        "name": "",
+        "broker": "mosquitto",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "5f02be00fb241989",
+        "type": "influxdb",
+        "hostname": "http://influxdb",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "influx_campus",
+        "usetls": false,
+        "tls": "",
+        "influxdbVersion": "2.0",
+        "url": "http://influxdb:8086",
+        "timeout": "10",
+        "rejectUnauthorized": true
+    },
+    {
+        "id": "4a25ead7daf6a146",
+        "type": "mqtt in",
+        "z": "5a9b7e7e8f9a3ef5",
+        "g": "8f09239524e05714",
+        "name": "",
+        "topic": "campus/+/energie/+",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "b3f9e49328e1651e",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 140,
+        "wires": [
+            [
+                "8bbd2717df33693a",
+                "6645cc1f9e5cd8dd"
+            ]
+        ]
+    },
+    {
+        "id": "8bbd2717df33693a",
+        "type": "debug",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 220,
+        "y": 540,
+        "wires": []
+    },
+    {
+        "id": "3d7f4ccc255f0dd4",
+        "type": "influxdb out",
+        "z": "5a9b7e7e8f9a3ef5",
+        "influxdb": "5f02be00fb241989",
+        "name": "influx_campus",
+        "measurement": "",
+        "precision": "",
+        "retentionPolicy": "",
+        "database": "database",
+        "precisionV18FluxV20": "ms",
+        "retentionPolicyV18Flux": "",
+        "org": "smart-campus",
+        "bucket": "mesures",
+        "x": 1140,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "1b46040cccebb724",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer InfluxDB",
+        "func": "const m = msg.payload;\nmsg.measurement = \"puissance\";\nmsg.payload = [\n    { puissance_w: m.puissance_w, time: new Date(m.horodatage) },   // champ\n    { capteur: m.capteur, batiment: m.batiment }                      // tags\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 180,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4"
+            ]
+        ]
+    },
+    {
+        "id": "6645cc1f9e5cd8dd",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Valider",
+        "func": "// Borne physique : au-delà, la valeur est impossible pour ces bâtiments.\n// Les pics observés restent sous 15 000 W ; 99 999 W doit être rejeté.\nconst PUISSANCE_MAX_W = 30000;\n\nconst m = msg.payload;\nconst erreurs = [];\n\nif (typeof m !== \"object\" || m === null) {\n    msg.erreurs = [\"message illisible (pas un objet JSON)\"];\n    return [null, msg];\n}\nfor (const champ of [\"horodatage\", \"capteur\", \"batiment\", \"puissance_w\"]) {\n    if (m[champ] === undefined || m[champ] === null || m[champ] === \"\") {\n        erreurs.push(\"champ manquant : \" + champ);\n    }\n}\nif (typeof m.puissance_w !== \"number\" || !isFinite(m.puissance_w)) {\n    erreurs.push(\"puissance non numérique\");\n} else if (m.puissance_w < 0) {\n    erreurs.push(\"puissance négative (\" + m.puissance_w + \" W)\");\n} else if (m.puissance_w > PUISSANCE_MAX_W) {\n    erreurs.push(\"puissance impossible (\" + m.puissance_w + \" W > \" + PUISSANCE_MAX_W + \" W)\");\n}\nif (isNaN(new Date(m.horodatage))) {\n    erreurs.push(\"horodatage illisible\");\n}\n// Le sujet doit correspondre au contenu : campus/<batiment>/energie/<capteur>\nif (typeof m.batiment === \"string\" && typeof m.capteur === \"string\") {\n    const attendu = \"campus/\" + m.batiment.toLowerCase() + \"/energie/\" + m.capteur;\n    if (msg.topic !== attendu) erreurs.push(\"sujet incohérent : \" + msg.topic);\n}\n\nif (erreurs.length > 0) {\n    msg.erreurs = erreurs;\n    node.status({ fill: \"red\", shape: \"dot\", text: \"rejet : \" + erreurs[0] });\n    return [null, msg];\n}\nnode.status({ fill: \"green\", shape: \"dot\", text: m.capteur + \" \" + m.puissance_w + \" W\" });\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 510,
+        "y": 240,
+        "wires": [
+            [
+                "1b46040cccebb724",
+                "9ad488111b234bdb"
+            ],
+            [
+                "a1c0de5e7e1ec7a1"
+            ]
+        ]
+    },
+    {
+        "id": "9ad488111b234bdb",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Detection",
+        "func": "// Détection : dépassement de seuil et absence de contact.\n// Une alerte au début et une à la fin de chaque situation, jamais une par mesure.\n\nconst SEUILS = {                         // W — à régénérer avec scripts/seuils.py sur VOS données\n    \"cpt-b1-01\": 4000,                   // graine 2867 : P95 3 448 W × 1,15\n    \"cpt-b1-02\": 2900,                   // graine 2867 : P95 2 491 W × 1,15\n    \"cpt-b2-01\": 5500,                   // graine 2867 : P95 4 698 W × 1,15\n};\nconst SILENCE_MAX_MS = 15 * 60 * 1000;   // 15 min sur l'horloge des données\n\nconst m = msg.payload;\nconst t = new Date(m.horodatage).getTime();\n\n// Horloge des données = mesure la plus récente reçue, tous capteurs confondus. Elle ne recule jamais.\nconst horloge = Math.max(flow.get(\"horloge\") || 0, t);\nflow.set(\"horloge\", horloge);\n\nconst etat = flow.get(\"etat\") || {};\nif (!etat[m.capteur]) {\n    etat[m.capteur] = { contact: null, derniere: null, depassement: false, absence: false };\n}\nconst e = etat[m.capteur];\n\nconst alertes = [];\nfunction alerte(type, capteur, etatAlerte, instant, valeur) {\n    alertes.push({ type, capteur, etat: etatAlerte,\n                   horodatage: new Date(instant).toISOString(), valeur });\n}\n\n// 1. Contact : tout message prouve que le capteur est revenu ; fin datée au retour.\nif (e.absence) {\n    e.absence = false;\n    alerte(\"absence\", m.capteur, \"fin\", horloge, 0);\n}\ne.contact = horloge;\n\n// 2. Dépassement, sur les mesures nouvelles seulement (rattrapage et doublons ignorés).\nif (e.derniere === null || t >= e.derniere) {\n    e.derniere = t;\n    const seuil = SEUILS[m.capteur];\n    if (seuil) {\n        if (!e.depassement && m.puissance_w > seuil) {\n            e.depassement = true;\n            alerte(\"depassement\", m.capteur, \"debut\", t, m.puissance_w);\n        } else if (e.depassement && m.puissance_w <= seuil) {\n            e.depassement = false;\n            alerte(\"depassement\", m.capteur, \"fin\", t, m.puissance_w);\n        }\n    }\n}\n\n// 3. Absence : capteurs sans contact depuis plus de 15 min d'horloge des données.\nfor (const [nom, c] of Object.entries(etat)) {\n    if (!c.absence && c.contact !== null && horloge - c.contact > SILENCE_MAX_MS) {\n        c.absence = true;\n        alerte(\"absence\", nom, \"debut\", horloge, 0);\n    }\n}\nflow.set(\"etat\", etat);\n\n// Statut sous le nœud.\nconst total = (flow.get(\"total_alertes\") || 0) + alertes.length;\nflow.set(\"total_alertes\", total);\nconst actives = [];\nfor (const [nom, c] of Object.entries(etat)) {\n    if (c.depassement) actives.push(nom + \" dépassement\");\n    if (c.absence) actives.push(nom + \" absence\");\n}\nnode.status(actives.length\n    ? { fill: \"red\", shape: \"dot\", text: actives.join(\", \") + \" | \" + total + \" alertes\" }\n    : { fill: \"green\", shape: \"dot\", text: \"normal | \" + total + \" alertes\" });\n\nreturn [alertes.map(a => ({ payload: a }))];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 600,
+        "y": 400,
+        "wires": [
+            [
+                "4ed3202db9c49471"
+            ]
+        ]
+    },
+    {
+        "id": "4ed3202db9c49471",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer alerte",
+        "func": "const a = msg.payload;\nconst instant = new Date(a.horodatage);\nif (isNaN(instant)) {\n    node.warn(\"alerte ignorée, horodatage invalide : \" + JSON.stringify(a));\n    return null;\n}\nmsg.measurement = \"alertes\";\nmsg.payload = [\n    { valeur: a.valeur, time: instant },                     // champ\n    { type: a.type, capteur: a.capteur, etat: a.etat }       // tags\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 940,
+        "y": 380,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4",
+                "2ce5af1e77eb6bfc"
+            ]
+        ]
+    },
+    {
+        "id": "2ce5af1e77eb6bfc",
+        "type": "debug",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "debug alertes",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1160,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "a1c0de5e7e1ec7a1",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer rejet",
+        "func": "const m = msg.payload || {};\nlet instant = new Date(m.horodatage);\nif (isNaN(instant)) instant = new Date(flow.get(\"horloge\") || Date.now());\n\nmsg.measurement = \"rejets\";\nmsg.payload = [\n    { message: JSON.stringify(m).slice(0, 500),\n      raison: (msg.erreurs || [\"inconnue\"]).join(\"; \"),\n      time: instant },\n    { capteur: typeof m.capteur === \"string\" ? m.capteur : \"inconnu\" }\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 300,
+        "wires": [
+            [
+                "3d7f4ccc255f0dd4",
+                "a1c0de5e7e1ec7a2"
+            ]
+        ]
+    },
+    {
+        "id": "a1c0de5e7e1ec7a2",
+        "type": "debug",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "debug rejets",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1150,
+        "y": 320,
+        "wires": []
+    }
+]
