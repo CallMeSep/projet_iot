@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - mosquitto.yaml
-  - compteur-01.yaml
+  - cpt-b1-01.yaml
 images:
   - name: ghcr.io/callmesep/smart-campus-compteur
     newTag: main          # remplacé par l'identifiant du commit par le pipeline

@@ -1,0 +1,34 @@
+# Capteur cpt-b1-01 : un conteneur d'initialisation génère les données du jour dans un
+# volume partagé, puis le conteneur principal les rejoue sur le broker.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpt-b1-01
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: cpt-b1-01 }
+  template:
+    metadata:
+      labels: { app: cpt-b1-01 }
+    spec:
+      initContainers:
+        - name: generateur
+          image: ghcr.io/callmesep/smart-campus-compteur:main
+          command: ["./generer.sh"]
+          env:
+            - { name: GRAINE, value: "2867" }
+          volumeMounts:
+            - { name: donnees, mountPath: /data }
+      containers:
+        - name: capteur
+          image: ghcr.io/callmesep/smart-campus-compteur:main
+          env:
+            - { name: CAPTEUR, value: cpt-b1-01 }
+            - { name: MQTT_HOST, value: mosquitto }
+            - { name: VITESSE, value: "60" }
+          volumeMounts:
+            - { name: donnees, mountPath: /data, readOnly: true }
+      volumes:
+        - name: donnees
+          emptyDir: {}

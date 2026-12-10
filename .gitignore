@@ -1,14 +1,21 @@
-nodered/node_modules/
-nodered/.config.*.json
+# Secrets : jamais dans Git
+.env
+
+# Node-RED : identifiants chiffrés, clé de chiffrement, modules installés, sauvegardes
 nodered/flows_cred.json
-nodered/*.backup
-nodered/.*.backup
-nodered/node_modules/
 nodered/.config.*.json
-nodered/flows_cred.json
+nodered/node_modules/
 nodered/*.backup
 nodered/.*.backup
 
-.env
+# Python
+__pycache__/
+*.pyc
+
+# Données générées (24 dernières heures, régénérées à chaque test)
+donnees*.csv
+
+# Archives et sauvegardes
 *.bak
 *.tgz
+*.zip

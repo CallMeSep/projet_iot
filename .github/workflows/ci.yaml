@@ -18,12 +18,12 @@ jobs:
           run: |
             docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4 \
                 detect --source /repo --redact --verbose
-        
+
         - name: Créer un .env de test à partir de .env.example
           run: |
             cp .env.example .env
             sed -i 's/=$/=valeur-de-test-ci/' .env
-
+            grep -q '^GRAINE=' .env || echo 'GRAINE=2867' >> .env
 
         - name: Valider le fichier Compose
           run: docker compose config --quiet
@@ -34,14 +34,15 @@ jobs:
         - name: Construire les images
           run: docker compose build
 
-        - name: Vérifier que l'image des compteurs démarre
+        - name: Vérifier la génération des données et le rejeu (sans broker)
           run: |
-            # La bibliothèque MQTT est bien installée dans l'image
-            docker compose run --rm --no-deps compteur-01 \
-                python -c "import paho.mqtt.client; print('paho-mqtt présent')"
-            # Le compteur trouve ses données et les rejoue (sans broker)
-            docker compose run --rm --no-deps -e PAUSE=0 compteur-01 \
-                python rejeu_provisoire.py --simulation > /dev/null
+            # Le script officiel produit le fichier des 24 dernières heures
+            docker compose run --rm --no-deps generateur
+            # Chaque capteur trouve ses mesures et les publierait au format officiel
+            for capteur in cpt-b1-01 cpt-b1-02 cpt-b2-01; do
+              docker compose run --rm --no-deps -e VITESSE=0 "$capteur" \
+                  python rejeu_capteur.py --simulation | grep -c "campus/.*/energie/$capteur"
+            done
 
     publier_image_compteur:
         needs: verifier                   # ne démarre que si "verifier" a réussi
@@ -56,10 +57,10 @@ jobs:
         - name: Se connecter au registre GitHub
           run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-        - name: Construire et publier l'image des compteurs
+        - name: Construire et publier l'image des capteurs
           run: |
             proprietaire="${GITHUB_REPOSITORY_OWNER,,}"        # le registre exige des minuscules
             image="ghcr.io/$proprietaire/smart-campus-compteur"
             docker build -t "$image:${GITHUB_SHA::7}" -t "$image:main" ./Generateur_donnees
             docker push "$image:${GITHUB_SHA::7}"
-            docker push "$image:main"  
+            docker push "$image:main"

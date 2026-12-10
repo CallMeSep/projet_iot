@@ -1,12 +1,18 @@
-# Plateforme Smart Campus - étape actuelle : broker + un conteneur par compteur.
-# Les données sont générées dans l'image : rien à préparer sur la machine,
-# sauf mosquitto/mosquitto.conf.
+# Plateforme Smart Campus — cas A : énergie d'un bâtiment.
 #
-#   docker compose up --build                                  # démarrage simple
-#   DEPART=$(( $(date +%s) + 10 )) docker compose up --build   # compteurs synchronisés
-#   PAUSE=0.1 docker compose up                                # rejeu rapide
+#   generateur  → produit /data/donnees.csv (24 dernières heures, script officiel, graine GRAINE)
+#   cpt-…       → un conteneur par capteur, rejoue ses mesures sur MQTT (authentifié)
+#   mosquitto   → broker MQTT
+#   nodered     → validation, stockage, détection, alertes
+#   influxdb    → base de séries temporelles
+#   grafana     → tableaux de bord
+#
+#   docker compose up -d --build          # démarrage
+#   scripts/reinitialiser.sh 60           # repartir de zéro (24 h de données en 24 min)
 
 services:
+
+  # --- Broker MQTT ------------------------------------------------------------
   mosquitto:
     image: eclipse-mosquitto:2.0.20
     environment:
@@ -15,6 +21,7 @@ services:
       MQTT_USER_NODERED: ${MQTT_USER_NODERED:?manquant dans .env}
       MQTT_PASSWORD_NODERED: ${MQTT_PASSWORD_NODERED:?manquant dans .env}
       MQTT_PASSWORD_HEALTH: ${MQTT_PASSWORD_HEALTH:?manquant dans .env}
+    # Fichier de mots de passe généré au démarrage à partir du .env (jamais dans Git).
     entrypoint:
       - sh
       - -c
@@ -33,93 +40,98 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     ports:
-      - "1883:1883"       # utile pour tester depuis la machine hôte ; à retirer ensuite
+      - "127.0.0.1:1883:1883"          # tests depuis la machine hôte uniquement
     networks:
-      - batiment-a
-      - batiment-b
+      - batiment-b1
+      - batiment-b2
       - acquisition
+    restart: unless-stopped
 
-  compteur-01:
+  # --- Génération des données (une fois, puis le conteneur s'arrête) ---------
+  generateur:
     build: ./Generateur_donnees
+    image: smart-campus-capteur:local
+    command: ["./generer.sh"]
+    environment:
+      GRAINE: ${GRAINE:?indiquer GRAINE dans .env}
+      REGENERER: ${REGENERER:-0}       # 1 = remplacer le fichier existant
+    volumes:
+      - donnees_capteurs:/data         # écrit /data/donnees.csv
+    network_mode: none                 # n'a besoin d'aucun réseau
+    restart: "no"
+
+  # --- Capteurs du bâtiment B1 ------------------------------------------------
+  cpt-b1-01:
+    image: smart-campus-capteur:local
+    environment:
+      CAPTEUR: cpt-b1-01
+      MQTT_HOST: mosquitto
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
+      VITESSE: ${VITESSE:-600}         # 600 = 10 min de données par seconde
+      DEPART: ${DEPART:-}              # départ commun, vide = immédiat
+    volumes:
+      - donnees_capteurs:/data:ro      # lit /data/donnees.csv, sans pouvoir le modifier
+    networks:
+      - batiment-b1
     depends_on:
       mosquitto:
         condition: service_healthy
-    environment:
-      COMPTEUR: compteur-01
-      MQTT_HOST: mosquitto
-      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
-      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
-      MQTT_USER: ${MQTT_USER_COMPTEURS}
-      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
-    networks:
-      - batiment-a
+      generateur:
+        condition: service_completed_successfully
+    restart: unless-stopped
     deploy:
       resources:
-        limits:
-          cpus: "0.25"
-          memory: 64M
+        limits: { cpus: "0.25", memory: 64M }
 
-
-  compteur-02:
-    build: ./Generateur_donnees
+  cpt-b1-02:
+    image: smart-campus-capteur:local
+    environment:
+      CAPTEUR: cpt-b1-02
+      MQTT_HOST: mosquitto
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
+      VITESSE: ${VITESSE:-600}
+      DEPART: ${DEPART:-}
+    volumes:
+      - donnees_capteurs:/data:ro
+    networks:
+      - batiment-b1
     depends_on:
       mosquitto:
         condition: service_healthy
-    environment:
-      COMPTEUR: compteur-02
-      MQTT_HOST: mosquitto
-      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
-      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
-      MQTT_USER: ${MQTT_USER_COMPTEURS}
-      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
-    networks:
-      - batiment-a
+      generateur:
+        condition: service_completed_successfully
+    restart: unless-stopped
     deploy:
       resources:
-        limits:
-          cpus: "0.25"
-          memory: 64M
-  compteur-03:
-    build: ./Generateur_donnees
+        limits: { cpus: "0.25", memory: 64M }
+
+  # --- Capteur du bâtiment B2 -------------------------------------------------
+  cpt-b2-01:
+    image: smart-campus-capteur:local
+    environment:
+      CAPTEUR: cpt-b2-01
+      MQTT_HOST: mosquitto
+      MQTT_USER: ${MQTT_USER_COMPTEURS}
+      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
+      VITESSE: ${VITESSE:-600}
+      DEPART: ${DEPART:-}
+    volumes:
+      - donnees_capteurs:/data:ro
+    networks:
+      - batiment-b2
     depends_on:
       mosquitto:
         condition: service_healthy
-    environment:
-      COMPTEUR: compteur-03
-      MQTT_HOST: mosquitto
-      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
-      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
-      MQTT_USER: ${MQTT_USER_COMPTEURS}
-      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
-    networks:
-      - batiment-b
+      generateur:
+        condition: service_completed_successfully
+    restart: unless-stopped
     deploy:
       resources:
-        limits:
-          cpus: "0.25"
-          memory: 64M
+        limits: { cpus: "0.25", memory: 64M }
 
-  compteur-04:
-    build: ./Generateur_donnees
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-    environment:
-      COMPTEUR: compteur-04
-      MQTT_HOST: mosquitto
-      PAUSE: ${PAUSE:-5}       # secondes réelles entre deux pas de 5 minutes
-      DEPART: ${DEPART:-}       # instant de départ commun (secondes Unix), vide = immédiat
-      MQTT_USER: ${MQTT_USER_COMPTEURS}
-      MQTT_PASSWORD: ${MQTT_PASSWORD_COMPTEURS}
-    networks:
-      - batiment-b
-    deploy:
-      resources:
-        limits:
-          cpus: "0.25"
-          memory: 64M
-
-
+  # --- Traitement ---------------------------------------------------------------
   nodered:
     image: nodered/node-red:4.0.5
     environment:
@@ -127,14 +139,20 @@ services:
       MQTT_PASSWORD_NODERED: ${MQTT_PASSWORD_NODERED}
       INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
     ports:
-      - "1880:1880"            # interface web, pendant le développement
+      - "127.0.0.1:1880:1880"          # éditeur : machine locale uniquement
     volumes:
-      - ./nodered:/data        # flux et réglages versionnés dans le dépôt
+      - ./nodered:/data                # flux et réglages versionnés dans le dépôt
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
     networks:
       - acquisition
       - donnees
+    restart: unless-stopped
+
+  # --- Stockage -----------------------------------------------------------------
   influxdb:
     image: influxdb:2.7.10
     environment:
@@ -144,19 +162,27 @@ services:
       DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-smart-campus}
       DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-mesures}
       DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     volumes:
       - influxdb_data:/var/lib/influxdb2
     ports:
-      - "8086:8086"
+      - "127.0.0.1:8086:8086"          # interface d'administration : machine locale uniquement
     networks:
-      - donnees  
+      - donnees
+    restart: unless-stopped
 
+  # --- Visualisation --------------------------------------------------------------
   grafana:
     image: grafana/grafana:11.3.0
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?definir GRAFANA_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?definir GRAFANA_ADMIN_PASSWORD}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 1s
       INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:?definir INFLUXDB_TOKEN}
     volumes:
       - grafana_data:/var/lib/grafana                          # base interne : volume nommé
@@ -165,15 +191,19 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - influxdb
+      influxdb:
+        condition: service_healthy
     networks:
       - donnees
+    restart: unless-stopped
+
 networks:
-  batiment-a:
-  batiment-b:
+  batiment-b1:
+  batiment-b2:
   acquisition:
   donnees:
 
 volumes:
+  donnees_capteurs:
   influxdb_data:
   grafana_data:

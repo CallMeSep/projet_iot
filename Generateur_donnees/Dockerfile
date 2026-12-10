@@ -1,22 +1,19 @@
 FROM python:3.11-alpine
-WORKDIR /app
 
+WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN addgroup -S appgroup && adduser -S -G appgroup appuser
-COPY config.py compteur.py rejeu_provisoire.py ./
+RUN addgroup -S appgroup && adduser -S -G appgroup appuser \
+ && mkdir /data && chown appuser:appgroup /data
+COPY generer_donnees.py rejeu_capteur.py generer.sh ./
+RUN chmod +x generer.sh
 
-ENV PYTHONUNBUFFERED=1
-# Seul endroit où le dossier des données est défini pour l'image.
-ENV DOSSIER_DONNEE=/app/data
-
-# Données générées pendant la construction, avant de changer d'utilisateur.
-ARG GRAINE=42
-ARG JOURS=29
-RUN python compteur.py --graine "$GRAINE" --jours "$JOURS"
-
+ENV PYTHONUNBUFFERED=1 \
+    FICHIER=/data/donnees.csv
 USER appuser
 
-# Le rejeu trouve son fichier avec DOSSIER_DONNEE (image) et COMPTEUR (Compose).
-CMD ["python", "rejeu_provisoire.py"]
+# Les données couvrent les 24 h précédant leur génération : elles sont produites au
+# démarrage (service "generateur"), pas à la construction de l'image.
+# Par défaut, le conteneur rejoue le capteur indiqué par CAPTEUR.
+CMD ["python", "rejeu_capteur.py"]
