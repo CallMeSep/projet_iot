@@ -19,3 +19,4 @@ donnees*.csv
 *.bak
 *.tgz
 *.zip
+nodered/.npm/

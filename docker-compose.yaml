@@ -133,7 +133,8 @@ services:
 
   # --- Traitement ---------------------------------------------------------------
   nodered:
-    image: nodered/node-red:4.0.5
+    build: ./nodered_image
+    image: smart-campus-nodered:local
     environment:
       MQTT_USER_NODERED: ${MQTT_USER_NODERED}
       MQTT_PASSWORD_NODERED: ${MQTT_PASSWORD_NODERED}

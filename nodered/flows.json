@@ -23,9 +23,9 @@
         "nodes": [
             "4a25ead7daf6a146"
         ],
-        "x": 54,
+        "x": 24,
         "y": 99,
-        "w": 172,
+        "w": 232,
         "h": 82
     },
     {
@@ -160,8 +160,8 @@
         "retentionPolicyV18Flux": "",
         "org": "smart-campus",
         "bucket": "mesures",
-        "x": 1140,
-        "y": 260,
+        "x": 1460,
+        "y": 300,
         "wires": []
     },
     {
@@ -244,8 +244,8 @@
         "y": 380,
         "wires": [
             [
-                "3d7f4ccc255f0dd4",
-                "2ce5af1e77eb6bfc"
+                "2ce5af1e77eb6bfc",
+                "3d7f4ccc255f0dd4"
             ]
         ]
     },
@@ -278,12 +278,12 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 830,
-        "y": 300,
+        "x": 800,
+        "y": 240,
         "wires": [
             [
-                "3d7f4ccc255f0dd4",
-                "a1c0de5e7e1ec7a2"
+                "a1c0de5e7e1ec7a2",
+                "3d7f4ccc255f0dd4"
             ]
         ]
     },
@@ -301,7 +301,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1150,
-        "y": 320,
+        "y": 260,
         "wires": []
     }
 ]
