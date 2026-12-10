@@ -23,9 +23,9 @@
         "nodes": [
             "4a25ead7daf6a146"
         ],
-        "x": 54,
+        "x": 24,
         "y": 99,
-        "w": 172,
+        "w": 232,
         "h": 82
     },
     {
@@ -112,7 +112,7 @@
         "z": "5a9b7e7e8f9a3ef5",
         "g": "8f09239524e05714",
         "name": "",
-        "topic": "campus/#",
+        "topic": "campus/+/energie/+",
         "qos": "1",
         "datatype": "auto-detect",
         "broker": "b3f9e49328e1651e",
@@ -160,8 +160,8 @@
         "retentionPolicyV18Flux": "",
         "org": "smart-campus",
         "bucket": "mesures",
-        "x": 1140,
-        "y": 260,
+        "x": 1460,
+        "y": 300,
         "wires": []
     },
     {
@@ -169,7 +169,7 @@
         "type": "function",
         "z": "5a9b7e7e8f9a3ef5",
         "name": "Préparer InfluxDB",
-        "func": "const m = msg.payload;\nmsg.measurement = \"puissance\";\nmsg.payload = [\n    { puissance_w: m.puissance_w, time: new Date(m.horodatage) },\n    { compteur: m.compteur, batiment: m.batiment }\n];\nreturn msg;",
+        "func": "const m = msg.payload;\nmsg.measurement = \"puissance\";\nmsg.payload = [\n    { puissance_w: m.puissance_w, time: new Date(m.horodatage) },   // champ\n    { capteur: m.capteur, batiment: m.batiment }                      // tags\n];\nreturn msg;",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
@@ -189,8 +189,8 @@
         "type": "function",
         "z": "5a9b7e7e8f9a3ef5",
         "name": "Valider",
-        "func": "// Valider une mesure de compteur.\n// Sortie 1 : mesure valide. Sortie 2 : mesure rejetée, avec la liste des raisons.\nconst m = msg.payload;\nconst erreurs = [];\n\nif (typeof m !== \"object\" || m === null) {\n    erreurs.push(\"message non JSON\");\n} else {\n    // Champs obligatoires\n    for (const champ of [\"horodatage\", \"compteur\", \"batiment\", \"puissance_w\"]) {\n        if (m[champ] === undefined || m[champ] === null || m[champ] === \"\") {\n            erreurs.push(`champ manquant : ${champ}`);\n        }\n    }\n\n    // Puissance : un nombre, positif ou nul\n    if (typeof m.puissance_w !== \"number\" || Number.isNaN(m.puissance_w)) {\n        erreurs.push(\"puissance non numérique\");\n    } else if (m.puissance_w < 0) {\n        erreurs.push(\"puissance négative (valeur impossible)\");\n    }\n\n    // Horodatage : une date lisible\n    if (isNaN(Date.parse(m.horodatage))) {\n        erreurs.push(\"horodatage illisible\");\n    }\n}\n\nif (erreurs.length > 0) {\n    msg.erreurs = erreurs;\n    node.status({ fill: \"red\", shape: \"dot\", text: `rejet : ${erreurs[0]}` });\n    return [null, msg];\n}\n\nnode.status({ fill: \"green\", shape: \"dot\", text: `ok : ${m.compteur}` });\nreturn [msg, null];",
-        "outputs": 1,
+        "func": "// Borne physique : au-delà, la valeur est impossible pour ces bâtiments.\n// Les pics observés restent sous 15 000 W ; 99 999 W doit être rejeté.\nconst PUISSANCE_MAX_W = 30000;\n\nconst m = msg.payload;\nconst erreurs = [];\n\nif (typeof m !== \"object\" || m === null) {\n    msg.erreurs = [\"message illisible (pas un objet JSON)\"];\n    return [null, msg];\n}\nfor (const champ of [\"horodatage\", \"capteur\", \"batiment\", \"puissance_w\"]) {\n    if (m[champ] === undefined || m[champ] === null || m[champ] === \"\") {\n        erreurs.push(\"champ manquant : \" + champ);\n    }\n}\nif (typeof m.puissance_w !== \"number\" || !isFinite(m.puissance_w)) {\n    erreurs.push(\"puissance non numérique\");\n} else if (m.puissance_w < 0) {\n    erreurs.push(\"puissance négative (\" + m.puissance_w + \" W)\");\n} else if (m.puissance_w > PUISSANCE_MAX_W) {\n    erreurs.push(\"puissance impossible (\" + m.puissance_w + \" W > \" + PUISSANCE_MAX_W + \" W)\");\n}\nif (isNaN(new Date(m.horodatage))) {\n    erreurs.push(\"horodatage illisible\");\n}\n// Le sujet doit correspondre au contenu : campus/<batiment>/energie/<capteur>\nif (typeof m.batiment === \"string\" && typeof m.capteur === \"string\") {\n    const attendu = \"campus/\" + m.batiment.toLowerCase() + \"/energie/\" + m.capteur;\n    if (msg.topic !== attendu) erreurs.push(\"sujet incohérent : \" + msg.topic);\n}\n\nif (erreurs.length > 0) {\n    msg.erreurs = erreurs;\n    node.status({ fill: \"red\", shape: \"dot\", text: \"rejet : \" + erreurs[0] });\n    return [null, msg];\n}\nnode.status({ fill: \"green\", shape: \"dot\", text: m.capteur + \" \" + m.puissance_w + \" W\" });\nreturn [msg, null];",
+        "outputs": 2,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
@@ -202,6 +202,9 @@
             [
                 "1b46040cccebb724",
                 "9ad488111b234bdb"
+            ],
+            [
+                "a1c0de5e7e1ec7a1"
             ]
         ]
     },
@@ -210,7 +213,7 @@
         "type": "function",
         "z": "5a9b7e7e8f9a3ef5",
         "name": "Detection",
-        "func": "// Détection des anomalies : dépassement de seuil et absence de contact.\n// Une alerte au début et une à la fin de chaque situation, jamais une par mesure.\n\nconst SEUILS = {                         // W — reprenez vos valeurs, à justifier ensuite\n    \"compteur-01\": 3500,\n    \"compteur-02\": 5000,\n    \"compteur-03\": 2500,\n    \"compteur-04\": 9000,\n};\nconst SILENCE_MAX_MS = 15 * 60 * 1000;   // 15 min sur l'horloge des données\n\nconst m = msg.payload;\nconst t = new Date(m.horodatage).getTime();\n\n// Horloge des données = mesure la plus récente reçue, tous compteurs confondus.\n// Elle ne recule jamais : une mesure ancienne (rattrapage) ne la fait pas revenir en arrière.\nconst horloge = Math.max(flow.get(\"horloge\") || 0, t);\nflow.set(\"horloge\", horloge);\n\nconst etat = flow.get(\"etat\") || {};\nif (!etat[m.compteur]) {\n    etat[m.compteur] = { contact: null, derniere: null, depassement: false, absence: false };\n}\nconst e = etat[m.compteur];\n\nconst alertes = [];\nfunction alerte(type, compteur, etatAlerte, instant, valeur) {\n    alertes.push({ type, compteur, etat: etatAlerte,\n                   horodatage: new Date(instant).toISOString(), valeur });\n}\n\n// 1. Contact : tout message, même ancien, prouve que le compteur est revenu.\n//    La fin est datée au moment du retour (horloge), donc toujours après le début.\nif (e.absence) {\n    e.absence = false;\n    alerte(\"absence\", m.compteur, \"fin\", horloge, 0);\n}\ne.contact = horloge;\n\n// 2. Dépassement : seulement sur les mesures nouvelles.\n//    Les mesures déjà vues (rattrapage, doublon QoS 1) ne changent pas l'état.\nif (e.derniere === null || t >= e.derniere) {\n    e.derniere = t;\n    const seuil = SEUILS[m.compteur];\n    if (seuil !== undefined) {\n        if (!e.depassement && m.puissance_w > seuil) {\n            e.depassement = true;\n            alerte(\"depassement\", m.compteur, \"debut\", t, m.puissance_w);\n        } else if (e.depassement && m.puissance_w <= seuil) {\n            e.depassement = false;\n            alerte(\"depassement\", m.compteur, \"fin\", t, m.puissance_w);\n        }\n    }\n}\n\n// 3. Absence : compteurs sans contact depuis plus de 15 min d'horloge des données.\nfor (const [nom, c] of Object.entries(etat)) {\n    if (!c.absence && c.contact !== null && horloge - c.contact > SILENCE_MAX_MS) {\n        c.absence = true;\n        alerte(\"absence\", nom, \"debut\", horloge, 0);\n    }\n}\n\nflow.set(\"etat\", etat);\n\n// Statut sous le nœud : anomalies en cours + total des alertes émises.\nconst total = (flow.get(\"total_alertes\") || 0) + alertes.length;\nflow.set(\"total_alertes\", total);\nconst actives = [];\nfor (const [nom, c] of Object.entries(etat)) {\n    if (c.depassement) actives.push(nom + \" dépassement\");\n    if (c.absence) actives.push(nom + \" absence\");\n}\nnode.status(actives.length\n    ? { fill: \"red\", shape: \"dot\", text: actives.join(\", \") + \" | \" + total + \" alertes\" }\n    : { fill: \"green\", shape: \"dot\", text: \"normal | \" + total + \" alertes\" });\n\nreturn [alertes.map(a => ({ payload: a }))];",
+        "func": "// Détection : dépassement de seuil et absence de contact.\n// Une alerte au début et une à la fin de chaque situation, jamais une par mesure.\n\nconst SEUILS = {                         // W — à régénérer avec scripts/seuils.py sur VOS données\n    \"cpt-b1-01\": 4000,                   // graine 2867 : P95 3 448 W × 1,15\n    \"cpt-b1-02\": 2900,                   // graine 2867 : P95 2 491 W × 1,15\n    \"cpt-b2-01\": 5500,                   // graine 2867 : P95 4 698 W × 1,15\n};\nconst SILENCE_MAX_MS = 15 * 60 * 1000;   // 15 min sur l'horloge des données\n\nconst m = msg.payload;\nconst t = new Date(m.horodatage).getTime();\n\n// Horloge des données = mesure la plus récente reçue, tous capteurs confondus. Elle ne recule jamais.\nconst horloge = Math.max(flow.get(\"horloge\") || 0, t);\nflow.set(\"horloge\", horloge);\n\nconst etat = flow.get(\"etat\") || {};\nif (!etat[m.capteur]) {\n    etat[m.capteur] = { contact: null, derniere: null, depassement: false, absence: false };\n}\nconst e = etat[m.capteur];\n\nconst alertes = [];\nfunction alerte(type, capteur, etatAlerte, instant, valeur) {\n    alertes.push({ type, capteur, etat: etatAlerte,\n                   horodatage: new Date(instant).toISOString(), valeur });\n}\n\n// 1. Contact : tout message prouve que le capteur est revenu ; fin datée au retour.\nif (e.absence) {\n    e.absence = false;\n    alerte(\"absence\", m.capteur, \"fin\", horloge, 0);\n}\ne.contact = horloge;\n\n// 2. Dépassement, sur les mesures nouvelles seulement (rattrapage et doublons ignorés).\nif (e.derniere === null || t >= e.derniere) {\n    e.derniere = t;\n    const seuil = SEUILS[m.capteur];\n    if (seuil) {\n        if (!e.depassement && m.puissance_w > seuil) {\n            e.depassement = true;\n            alerte(\"depassement\", m.capteur, \"debut\", t, m.puissance_w);\n        } else if (e.depassement && m.puissance_w <= seuil) {\n            e.depassement = false;\n            alerte(\"depassement\", m.capteur, \"fin\", t, m.puissance_w);\n        }\n    }\n}\n\n// 3. Absence : capteurs sans contact depuis plus de 15 min d'horloge des données.\nfor (const [nom, c] of Object.entries(etat)) {\n    if (!c.absence && c.contact !== null && horloge - c.contact > SILENCE_MAX_MS) {\n        c.absence = true;\n        alerte(\"absence\", nom, \"debut\", horloge, 0);\n    }\n}\nflow.set(\"etat\", etat);\n\n// Statut sous le nœud.\nconst total = (flow.get(\"total_alertes\") || 0) + alertes.length;\nflow.set(\"total_alertes\", total);\nconst actives = [];\nfor (const [nom, c] of Object.entries(etat)) {\n    if (c.depassement) actives.push(nom + \" dépassement\");\n    if (c.absence) actives.push(nom + \" absence\");\n}\nnode.status(actives.length\n    ? { fill: \"red\", shape: \"dot\", text: actives.join(\", \") + \" | \" + total + \" alertes\" }\n    : { fill: \"green\", shape: \"dot\", text: \"normal | \" + total + \" alertes\" });\n\nreturn [alertes.map(a => ({ payload: a }))];",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
@@ -230,7 +233,7 @@
         "type": "function",
         "z": "5a9b7e7e8f9a3ef5",
         "name": "Préparer alerte",
-        "func": "const a = msg.payload;\nconst instant = new Date(a.horodatage ?? a.time ?? a.instant ?? a.date);\n\nif (isNaN(instant)) {\n    node.warn(\"alerte ignorée, horodatage invalide : \" + JSON.stringify(a));\n    return null;\n}\n\nmsg.measurement = \"alertes\";\nmsg.payload = [\n    { valeur: a.valeur, time: instant },                     // champs\n    { type: a.type, compteur: a.compteur, etat: a.etat }     // tags\n];\nreturn msg;",
+        "func": "const a = msg.payload;\nconst instant = new Date(a.horodatage);\nif (isNaN(instant)) {\n    node.warn(\"alerte ignorée, horodatage invalide : \" + JSON.stringify(a));\n    return null;\n}\nmsg.measurement = \"alertes\";\nmsg.payload = [\n    { valeur: a.valeur, time: instant },                     // champ\n    { type: a.type, capteur: a.capteur, etat: a.etat }       // tags\n];\nreturn msg;",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
@@ -241,8 +244,8 @@
         "y": 380,
         "wires": [
             [
-                "3d7f4ccc255f0dd4",
-                "2ce5af1e77eb6bfc"
+                "2ce5af1e77eb6bfc",
+                "3d7f4ccc255f0dd4"
             ]
         ]
     },
@@ -261,6 +264,44 @@
         "statusType": "auto",
         "x": 1160,
         "y": 460,
+        "wires": []
+    },
+    {
+        "id": "a1c0de5e7e1ec7a1",
+        "type": "function",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "Préparer rejet",
+        "func": "const m = msg.payload || {};\nlet instant = new Date(m.horodatage);\nif (isNaN(instant)) instant = new Date(flow.get(\"horloge\") || Date.now());\n\nmsg.measurement = \"rejets\";\nmsg.payload = [\n    { message: JSON.stringify(m).slice(0, 500),\n      raison: (msg.erreurs || [\"inconnue\"]).join(\"; \"),\n      time: instant },\n    { capteur: typeof m.capteur === \"string\" ? m.capteur : \"inconnu\" }\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 800,
+        "y": 240,
+        "wires": [
+            [
+                "a1c0de5e7e1ec7a2",
+                "3d7f4ccc255f0dd4"
+            ]
+        ]
+    },
+    {
+        "id": "a1c0de5e7e1ec7a2",
+        "type": "debug",
+        "z": "5a9b7e7e8f9a3ef5",
+        "name": "debug rejets",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1150,
+        "y": 260,
         "wires": []
     }
 ]
