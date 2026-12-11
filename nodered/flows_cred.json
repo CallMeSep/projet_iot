@@ -1,0 +1,13 @@
+{
+    "8638d3ad73fdb470": {
+        "user": "${MQTT_USER_NODERED}",
+        "password": "${MQTT_PASSWORD_NODERED}"
+    },
+    "b3f9e49328e1651e": {
+        "user": "${MQTT_USER_NODERED}",
+        "password": "${MQTT_PASSWORD_NODERED}"
+    },
+    "5f02be00fb241989": {
+        "token": "${INFLUXDB_TOKEN}"
+    }
+}
