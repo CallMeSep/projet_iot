@@ -2,7 +2,7 @@
 .env
 
 # Node-RED : identifiants chiffrés, clé de chiffrement, modules installés, sauvegardes
-nodered/flows_cred.json
+
 nodered/.config.*.json
 nodered/node_modules/
 nodered/*.backup
