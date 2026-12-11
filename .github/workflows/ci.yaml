@@ -23,7 +23,7 @@ jobs:
           run: |
             cp .env.example .env
             sed -i -e 's/\r$//' -e 's/=[[:space:]]*$/=valeur-de-test-ci/' .env
-            grep -q '^GRAINE=' .env || echo 'GRAINE=2867' >> .env
+            grep -q '^GRAINE=' .env || echo 'GRAINE=8215' >> .env
 
         - name: Valider le fichier Compose
           run: docker compose config --quiet

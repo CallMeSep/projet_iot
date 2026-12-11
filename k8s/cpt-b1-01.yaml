@@ -17,7 +17,7 @@ spec:
           image: ghcr.io/callmesep/smart-campus-compteur:main
           command: ["./generer.sh"]
           env:
-            - { name: GRAINE, value: "2867" }
+            - { name: GRAINE, value: "8215" }
           volumeMounts:
             - { name: donnees, mountPath: /data }
       containers:
