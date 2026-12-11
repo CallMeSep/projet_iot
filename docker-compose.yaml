@@ -1,15 +1,3 @@
-# Plateforme Smart Campus — cas A : énergie d'un bâtiment.
-#
-#   generateur  → produit /data/donnees.csv (24 dernières heures, script officiel, graine GRAINE)
-#   cpt-…       → un conteneur par capteur, rejoue ses mesures sur MQTT (authentifié)
-#   mosquitto   → broker MQTT
-#   nodered     → validation, stockage, détection, alertes
-#   influxdb    → base de séries temporelles
-#   grafana     → tableaux de bord
-#
-#   docker compose up -d --build          # démarrage
-#   scripts/reinitialiser.sh 60           # repartir de zéro (24 h de données en 24 min)
-
 services:
 
   # --- Broker MQTT ------------------------------------------------------------
